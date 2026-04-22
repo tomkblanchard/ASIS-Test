@@ -1,0 +1,1024 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ASIS Phase 1 — Integration Status Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --navy: #1a2744; --blue: #0057b8; --blue-light: #e8f0fb;
+  --green: #16a34a; --green-light: #dcfce7;
+  --amber: #d97706; --amber-light: #fef3c7;
+  --red: #dc2626; --red-light: #fee2e2;
+  --gray: #6b7280; --gray-light: #f3f4f6;
+  --purple: #7c3aed; --purple-light: #ede9fe;
+  --teal: #0891b2; --teal-light: #e0f2fe;
+  --bg: #f1f5f9; --border: #e2e8f0; --text: #1e293b; --muted: #64748b;
+  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+body { background: var(--bg); font-family: var(--font); color: var(--text); }
+
+header {
+  background: var(--navy); color: white; padding: 0 2rem; height: 60px;
+  display: flex; align-items: center; justify-content: space-between;
+  position: sticky; top: 0; z-index: 200; box-shadow: 0 2px 12px rgba(0,0,0,.25);
+}
+.hdr-brand { display: flex; align-items: center; gap: .75rem; }
+.hdr-logo { font-size: 1.2rem; font-weight: 800; }
+.hdr-div { width: 1px; height: 26px; background: rgba(255,255,255,.2); }
+.hdr-title { font-size: .82rem; color: rgba(255,255,255,.7); font-weight: 500; }
+.hdr-right { display: flex; align-items: center; gap: .9rem; }
+.hdr-date { font-size: .75rem; color: rgba(255,255,255,.5); }
+.admin-btn {
+  background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.2);
+  color: rgba(255,255,255,.85); padding: .35rem .85rem; border-radius: 6px;
+  cursor: pointer; font-size: .76rem; font-weight: 600; font-family: var(--font);
+  transition: all .2s;
+}
+.admin-btn:hover { background: rgba(255,255,255,.2); color: white; }
+.admin-btn.active { background: var(--amber); border-color: var(--amber); color: white; }
+
+.admin-banner {
+  display: none; background: #fffbeb; border-bottom: 2px solid #fde68a;
+  padding: .5rem 2rem; font-size: .78rem; color: #78350f; font-weight: 600;
+  align-items: center; gap: .5rem;
+  position: sticky; top: 60px; z-index: 199;
+}
+.admin-banner.show { display: flex; }
+.admin-banner .exit-btn {
+  margin-left: auto; background: none; border: 1px solid #92400e; color: #92400e;
+  padding: .18rem .6rem; border-radius: 5px; cursor: pointer;
+  font-size: .73rem; font-family: var(--font); font-weight: 600;
+}
+
+.tab-bar {
+  background: white; border-bottom: 1px solid var(--border);
+  padding: 0 2rem; display: flex; align-items: center;
+  position: sticky; top: 60px; z-index: 198;
+}
+.admin-mode-tabs .tab-bar { top: 96px; }
+.tab-btn {
+  padding: .75rem 1.1rem; font-size: .8rem; font-weight: 700; color: var(--muted);
+  cursor: pointer; border: none; background: none; border-bottom: 2px solid transparent;
+  font-family: var(--font); white-space: nowrap; transition: all .15s;
+}
+.tab-btn:hover { color: var(--text); }
+.tab-btn.active { color: var(--blue); border-bottom-color: var(--blue); }
+
+.subnav {
+  background: white; border-bottom: 1px solid var(--border);
+  padding: 0 2rem; display: flex; gap: 0; overflow-x: auto; scrollbar-width: none;
+}
+.subnav::-webkit-scrollbar { display: none; }
+.nav-link {
+  display: flex; align-items: center; gap: .4rem;
+  padding: .75rem .9rem; font-size: .76rem; font-weight: 600; color: var(--muted);
+  cursor: pointer; white-space: nowrap; border-bottom: 2px solid transparent;
+  text-decoration: none; transition: all .15s; flex-shrink: 0;
+}
+.nav-link:hover { color: var(--text); border-bottom-color: var(--border); }
+.nav-dot { width: 7px; height: 7px; border-radius: 50%; }
+.legend-bar {
+  display: flex; align-items: center; gap: 1.1rem; padding: .55rem 2rem;
+  background: white; border-bottom: 1px solid var(--border);
+  font-size: .71rem; color: var(--muted); flex-wrap: wrap;
+}
+.legend-item { display: flex; align-items: center; gap: .35rem; font-weight: 500; }
+.legend-dot { width: 8px; height: 8px; border-radius: 50%; }
+.summary-strip { display: flex; gap: .65rem; padding: 1.1rem 2rem; flex-wrap: wrap; }
+.summary-card {
+  background: white; border: 1px solid var(--border); border-radius: 10px;
+  padding: .8rem 1.1rem; display: flex; align-items: center; gap: .65rem;
+  flex: 1; min-width: 110px;
+}
+.summary-num { font-size: 1.6rem; font-weight: 800; line-height: 1; }
+.summary-lbl { font-size: .68rem; color: var(--muted); font-weight: 500; margin-top: 2px; }
+.s-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+
+main { padding: 0 2rem 4rem; }
+.vendor-section {
+  margin-bottom: 1.5rem; border-radius: 12px; border: 1px solid var(--border);
+  background: white; overflow: hidden; scroll-margin-top: 160px;
+}
+.vendor-header {
+  display: flex; align-items: center; padding: .9rem 1.4rem;
+  border-bottom: 1px solid var(--border); gap: .85rem; background: #fafbfc;
+}
+.vendor-avatar {
+  width: 36px; height: 36px; border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 800; font-size: .88rem; color: white; flex-shrink: 0;
+}
+.vendor-name { font-size: .95rem; font-weight: 700; }
+.vendor-desc { font-size: .72rem; color: var(--muted); margin-top: 1px; }
+.vendor-pills { margin-left: auto; display: flex; gap: .35rem; flex-wrap: wrap; justify-content: flex-end; }
+.vpill { padding: .2rem .55rem; border-radius: 20px; font-size: .67rem; font-weight: 700; white-space: nowrap; }
+
+.int-table { width: 100%; border-collapse: collapse; }
+.int-table thead tr { background: #f8fafc; }
+.int-table th {
+  text-align: left; padding: .5rem 1.2rem; font-size: .67rem; font-weight: 700;
+  color: var(--muted); text-transform: uppercase; letter-spacing: .06em;
+  border-bottom: 1px solid var(--border); white-space: nowrap;
+}
+.int-table td { padding: .8rem 1.2rem; font-size: .82rem; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
+.int-table tr:last-child td { border-bottom: none; }
+.int-table tbody tr:hover td { background: #f8fafc; }
+.int-name { font-weight: 700; font-size: .83rem; }
+.int-name.is-milestone { color: var(--purple); }
+.int-owner { font-size: .7rem; color: var(--muted); margin-top: 3px; }
+.arrow { color: var(--blue); }
+.phase-badge {
+  display: inline-block; padding: .18rem .52rem; border-radius: 20px;
+  font-size: .67rem; font-weight: 700; white-space: nowrap;
+}
+.phase-1   { background: var(--blue-light);   color: var(--blue); }
+.phase-1-5 { background: var(--teal-light);   color: var(--teal); }
+.phase-mig { background: var(--purple-light); color: var(--purple); }
+.phase-tbd { background: var(--gray-light);   color: var(--gray); }
+.milestone-badge {
+  display: inline-flex; align-items: center; gap: .3rem;
+  padding: .18rem .52rem; border-radius: 20px; font-size: .67rem; font-weight: 700;
+  background: var(--purple-light); color: var(--purple); white-space: nowrap;
+}
+.due-main { font-size: .79rem; font-weight: 600; }
+.due-main.overdue { color: var(--red); }
+.due-main.soon { color: var(--amber); }
+.due-sub { font-size: .69rem; color: var(--muted); margin-top: 2px; }
+.status-badge {
+  display: inline-flex; align-items: center; gap: .36rem;
+  padding: .22rem .62rem; border-radius: 20px; font-size: .71rem; font-weight: 700; white-space: nowrap;
+}
+.status-badge .bdot { width: 6px; height: 6px; border-radius: 50%; }
+.s-complete    { background: var(--purple-light); color: var(--purple); }
+.s-on-track    { background: var(--green-light);  color: var(--green);  }
+.s-in-progress { background: var(--blue-light);   color: var(--blue);   }
+.s-at-risk     { background: var(--amber-light);  color: var(--amber);  }
+.s-delayed     { background: var(--red-light);    color: var(--red);    }
+.s-not-started { background: var(--gray-light);   color: var(--gray);   }
+.scope-cell { font-size: .77rem; color: var(--muted); max-width: 200px; line-height: 1.45; }
+.update-text { font-size: .79rem; color: var(--text); line-height: 1.45; }
+.update-ts { font-size: .67rem; color: var(--muted); margin-top: 3px; }
+.no-update { font-size: .76rem; color: #cbd5e1; font-style: italic; }
+.edit-btn {
+  display: none; align-items: center; gap: .3rem; background: none;
+  border: 1px solid var(--border); color: var(--muted);
+  padding: .2rem .55rem; border-radius: 6px; cursor: pointer;
+  font-size: .7rem; font-family: var(--font); font-weight: 600; transition: all .15s; white-space: nowrap;
+}
+.edit-btn:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-light); }
+.admin-mode .edit-btn { display: inline-flex; }
+
+#timeline-content { padding: 1.25rem 2rem 4rem; }
+.tl-outer {
+  background: white; border: 1px solid var(--border); border-radius: 12px;
+  overflow: hidden; overflow-x: auto; cursor: default;
+}
+.tl-inner { display: flex; min-width: max-content; }
+.tl-names {
+  width: 250px; flex-shrink: 0; position: sticky; left: 0;
+  z-index: 10; background: white; border-right: 2px solid var(--border);
+}
+.tl-name-header {
+  height: 42px; background: #f8fafc; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; padding: 0 14px;
+  font-size: .67rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em;
+}
+.tl-group-name {
+  height: 34px; background: #f1f5f9; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; padding: 0 12px; gap: 7px;
+}
+.tl-group-avatar {
+  width: 22px; height: 22px; border-radius: 5px;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 800; font-size: .65rem; color: white; flex-shrink: 0;
+}
+.tl-group-label { font-size: .77rem; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-int-name {
+  height: 46px; border-bottom: 1px solid #f1f5f9;
+  display: flex; align-items: center; padding: 0 12px 0 32px;
+  cursor: pointer; transition: background .1s;
+}
+.tl-int-name:hover { background: #f8fafc; }
+.tl-int-name.highlighted { background: #eff6ff; }
+.tl-int-label {
+  font-size: .75rem; font-weight: 600; color: #334155;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 206px;
+}
+.tl-int-label.is-milestone { color: var(--purple); font-weight: 700; }
+
+#tl-tooltip {
+  position: fixed; background: white; border: 1px solid var(--border);
+  border-radius: 10px; padding: 12px 14px; max-width: 295px; min-width: 220px;
+  z-index: 600; pointer-events: none;
+  box-shadow: 0 8px 28px rgba(0,0,0,.14); font-family: var(--font); display: none;
+}
+
+.overlay {
+  display: none; position: fixed; inset: 0; background: rgba(15,23,42,.52);
+  z-index: 1000; align-items: center; justify-content: center; padding: 1rem;
+}
+.overlay.show { display: flex; }
+.modal {
+  background: white; border-radius: 14px; padding: 1.75rem;
+  width: 100%; max-width: 450px; box-shadow: 0 24px 64px rgba(0,0,0,.2);
+}
+.modal-title { font-size: 1rem; font-weight: 700; margin-bottom: .3rem; }
+.modal-sub { font-size: .8rem; color: var(--muted); margin-bottom: 1.25rem; line-height: 1.5; }
+.field-label { display: block; font-size: .74rem; font-weight: 700; color: var(--text); margin: .8rem 0 .28rem; }
+.field-label:first-of-type { margin-top: 0; }
+.modal input[type="password"], .modal input[type="date"], .modal select, .modal textarea {
+  width: 100%; border: 1.5px solid var(--border); border-radius: 8px;
+  padding: .55rem .8rem; font-size: .86rem; font-family: var(--font); color: var(--text);
+  outline: none; transition: border-color .2s; background: white;
+}
+.modal input:focus, .modal select:focus, .modal textarea:focus {
+  border-color: var(--blue); box-shadow: 0 0 0 3px rgba(0,87,184,.09);
+}
+.modal textarea { resize: vertical; min-height: 80px; line-height: 1.5; }
+.err { color: var(--red); font-size: .76rem; margin-top: .3rem; display: none; }
+.modal-actions { display: flex; gap: .6rem; justify-content: flex-end; margin-top: 1.3rem; }
+.btn-primary {
+  background: var(--blue); color: white; border: none;
+  padding: .55rem 1.1rem; border-radius: 8px; cursor: pointer;
+  font-size: .83rem; font-weight: 700; font-family: var(--font); transition: background .2s;
+}
+.btn-primary:hover { background: #0046a0; }
+.btn-cancel {
+  background: white; color: var(--muted); border: 1.5px solid var(--border);
+  padding: .55rem 1rem; border-radius: 8px; cursor: pointer;
+  font-size: .83rem; font-family: var(--font); transition: all .15s;
+}
+.btn-cancel:hover { color: var(--text); border-color: var(--muted); }
+
+.loading-screen {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 4rem 2rem; color: var(--muted); font-size: .9rem; gap: .75rem;
+}
+.spinner {
+  width: 34px; height: 34px; border: 3px solid var(--border);
+  border-top-color: var(--blue); border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.error-screen {
+  padding: 2rem; margin: 2rem; background: var(--red-light);
+  border: 1px solid var(--red); border-radius: 10px; color: #7f1d1d;
+}
+
+@media (max-width: 700px) {
+  header, main, #timeline-content, .summary-strip, .legend-bar { padding-left: 1rem; padding-right: 1rem; }
+  .subnav { padding-left: 1rem; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="hdr-brand">
+    <div class="hdr-logo">ASIS International</div>
+    <div class="hdr-div"></div>
+    <div class="hdr-title">Phase 1 — Integration Status Dashboard</div>
+  </div>
+  <div class="hdr-right">
+    <div class="hdr-date" id="hdr-date"></div>
+    <button class="admin-btn" id="admin-btn" onclick="openLogin()">⚙ Admin</button>
+  </div>
+</header>
+
+<div class="admin-banner" id="admin-banner">
+  🔐 Admin mode active — edits are <strong>preview-only</strong> in this browser. For real updates, edit the Google Sheet.
+  <button class="exit-btn" onclick="exitAdmin()">Exit Admin</button>
+</div>
+
+<div class="tab-bar">
+  <button class="tab-btn active" data-tab="status" onclick="switchTab('status')">📋 Status Board</button>
+  <button class="tab-btn" data-tab="timeline" onclick="switchTab('timeline')">📅 Timeline</button>
+</div>
+
+<div id="loading" class="loading-screen">
+  <div class="spinner"></div>
+  <div>Loading dashboard data…</div>
+</div>
+
+<div id="app" style="display:none">
+  <div id="status-content">
+    <nav class="subnav" id="subnav"></nav>
+    <div class="legend-bar">
+      <span style="font-size:.7rem;color:var(--muted);font-weight:600">Status:</span>
+      <span class="legend-item"><span class="legend-dot" style="background:var(--purple)"></span>Complete</span>
+      <span class="legend-item"><span class="legend-dot" style="background:var(--green)"></span>On Track</span>
+      <span class="legend-item"><span class="legend-dot" style="background:var(--blue)"></span>In Progress</span>
+      <span class="legend-item"><span class="legend-dot" style="background:var(--amber)"></span>At Risk</span>
+      <span class="legend-item"><span class="legend-dot" style="background:var(--red)"></span>Delayed</span>
+      <span class="legend-item"><span class="legend-dot" style="background:var(--gray)"></span>Not Started</span>
+      <span class="legend-item" style="margin-left:.5rem;padding-left:.75rem;border-left:1px solid var(--border)">
+        <span class="legend-dot" style="background:var(--purple);opacity:.5"></span>◆ Milestone
+      </span>
+    </div>
+    <div class="summary-strip" id="summary-strip"></div>
+    <main id="status-main"></main>
+  </div>
+
+  <div id="timeline-content" style="display:none">
+    <div id="tl-container"></div>
+  </div>
+</div>
+<div id="tl-tooltip"></div>
+
+<div class="overlay" id="login-overlay">
+  <div class="modal">
+    <div class="modal-title">Admin Login</div>
+    <div class="modal-sub">Enter the admin password to enable preview editing. Note: changes save only in your browser — the Google Sheet remains the source of truth.</div>
+    <label class="field-label">Password</label>
+    <input type="password" id="pw-input" placeholder="Enter password"
+      onkeydown="if(event.key==='Enter')submitLogin()">
+    <div class="err" id="pw-err">Incorrect password. Please try again.</div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeOverlay('login-overlay')">Cancel</button>
+      <button class="btn-primary" onclick="submitLogin()">Login</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="edit-overlay">
+  <div class="modal">
+    <div class="modal-title" id="edit-title"></div>
+    <div class="modal-sub">Preview a status/note change. Saved only in this browser.</div>
+    <input type="hidden" id="edit-id">
+    <label class="field-label">Status</label>
+    <select id="edit-status">
+      <option value="not-started">Not Started</option>
+      <option value="in-progress">In Progress</option>
+      <option value="on-track">On Track</option>
+      <option value="at-risk">At Risk</option>
+      <option value="delayed">Delayed</option>
+      <option value="complete">Complete</option>
+    </select>
+    <label class="field-label">Due Date</label>
+    <input type="date" id="edit-date">
+    <label class="field-label">Latest Update / Notes</label>
+    <textarea id="edit-notes" placeholder="Add a progress update, blocker, or note…"></textarea>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeOverlay('edit-overlay')">Cancel</button>
+      <button class="btn-primary" onclick="saveEdit()">Save Changes</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════
+// CONFIG
+// ══════════════════════════════════════════════════════════
+const SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTemZX1y4oZy1f0S64QBMCA0kq0svSrWa6UAlB5EJW5K_mULcRD1YAExr31efuVAqXd4IpolLO_5dGx/pub?gid=1393307611&single=true&output=csv';
+const ADMIN_PW  = 'ASIS2026';
+const STORE_KEY = 'asis_p1_v3';
+
+const VCOL = {
+  prolydian:   '#ec4899',
+  remembers:   '#0891b2',
+  higherlogic: '#f97316',
+  mci:         '#84cc16',
+  dmitri:      '#92400e',
+  aptitude8:   '#d946ef',
+  asis:        '#334155',
+};
+
+const SC = {
+  'complete':    { label: 'Complete',    cls: 's-complete',    hex: '#7c3aed', vpill: 'background:#ede9fe;color:#7c3aed' },
+  'on-track':    { label: 'On Track',    cls: 's-on-track',    hex: '#16a34a', vpill: 'background:#dcfce7;color:#16a34a' },
+  'in-progress': { label: 'In Progress', cls: 's-in-progress', hex: '#2563eb', vpill: 'background:#e8f0fb;color:#2563eb' },
+  'at-risk':     { label: 'At Risk',     cls: 's-at-risk',     hex: '#d97706', vpill: 'background:#fef3c7;color:#d97706' },
+  'delayed':     { label: 'Delayed',     cls: 's-delayed',     hex: '#dc2626', vpill: 'background:#fee2e2;color:#dc2626' },
+  'not-started': { label: 'Not Started', cls: 's-not-started', hex: '#94a3b8', vpill: 'background:#f3f4f6;color:#6b7280' },
+};
+
+// ══════════════════════════════════════════════════════════
+// DATA LOADING
+// ══════════════════════════════════════════════════════════
+let vendors = [];
+
+function excelSerialToISO(serial) {
+  const n = Number(serial);
+  if (!isFinite(n) || n < 1 || n > 100000) return null;
+  const ms = Math.round((n - 25569) * 86400000);
+  return new Date(ms).toISOString().split('T')[0];
+}
+
+function normalizeDate(val) {
+  if (val === null || val === undefined) return null;
+  const s = String(val).trim();
+  if (!s) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  if (/^\d+(\.\d+)?$/.test(s)) return excelSerialToISO(s);
+  return null;
+}
+
+function cleanStr(v) { return (v === null || v === undefined) ? '' : String(v).trim(); }
+function parseBool(v) { return String(v || '').trim().toUpperCase() === 'TRUE'; }
+
+async function loadData() {
+  const res = await fetch(SHEET_CSV_URL + '&cachebust=' + Date.now());
+  if (!res.ok) throw new Error('Failed to fetch sheet: ' + res.status);
+  const csv = await res.text();
+  const parsed = Papa.parse(csv, { header: true, skipEmptyLines: true });
+  if (parsed.errors && parsed.errors.length) console.warn('CSV parse warnings:', parsed.errors);
+
+  const byVendor = new Map();
+  for (const r of parsed.data) {
+    const id = cleanStr(r.id);
+    const vid = cleanStr(r.vendor_id);
+    if (!id || !vid) continue;
+
+    if (!byVendor.has(vid)) {
+      byVendor.set(vid, {
+        id: vid,
+        name: cleanStr(r.vendor_name),
+        desc: cleanStr(r.vendor_desc),
+        integrations: [],
+      });
+    }
+
+    const sheetStatus = cleanStr(r.status);
+    const sheetNotes  = cleanStr(r.notes);
+    const sheetUpdAt  = cleanStr(r.updatedAt);
+    const phaseVal    = cleanStr(r.phase) || 'tbd';
+    const phaseLbl    = cleanStr(r.phaseLabel) || `Phase ${phaseVal}`;
+
+    byVendor.get(vid).integrations.push({
+      id,
+      sysA: cleanStr(r.sysA),
+      sysB: cleanStr(r.sysB),
+      phase: phaseVal,
+      phaseLabel: phaseLbl,
+      startDate: normalizeDate(r.startDate),
+      dueDate: normalizeDate(r.dueDate),
+      scope: cleanStr(r.scope),
+      owner: cleanStr(r.owner),
+      defaultStatus: cleanStr(r.defaultStatus) || 'not-started',
+      isMilestone: parseBool(r.isMilestone),
+      deps: cleanStr(r.deps).split('|').map(s => s.trim()).filter(Boolean),
+      // Sheet-provided current status/notes (optional overrides)
+      sheetStatus: sheetStatus || null,
+      sheetNotes:  sheetNotes  || null,
+      sheetUpdAt:  sheetUpdAt  || null,
+    });
+  }
+
+  vendors = Array.from(byVendor.values());
+}
+
+// ══════════════════════════════════════════════════════════
+// LOCAL STATE (admin preview only)
+// ══════════════════════════════════════════════════════════
+let state = {}, isAdmin = false;
+function loadState() { try { const s = localStorage.getItem(STORE_KEY); if (s) state = JSON.parse(s); } catch(e){} }
+function saveState() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch(e){} }
+function getState(id, def) {
+  return {
+    status:    state[id]?.status    ?? def.sheetStatus ?? def.defaultStatus,
+    dueDate:   state[id]?.dueDate   ?? def.dueDate,
+    notes:     state[id]?.notes     ?? def.sheetNotes ?? '',
+    updatedAt: state[id]?.updatedAt ?? def.sheetUpdAt ?? null,
+  };
+}
+
+function buildIntMap() {
+  const m = {};
+  vendors.forEach(v => v.integrations.forEach(i => { m[i.id] = { ...i, vendor: v }; }));
+  return m;
+}
+let INT_MAP = {};
+
+// ══════════════════════════════════════════════════════════
+// HELPERS
+// ══════════════════════════════════════════════════════════
+function fmtDate(ds) {
+  if (!ds) return '—';
+  const [y,m,d] = ds.split('-').map(Number);
+  return new Date(y,m-1,d).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
+}
+function daysTo(ds) {
+  if (!ds) return null;
+  const t = new Date(); t.setHours(0,0,0,0);
+  const [y,m,d] = ds.split('-').map(Number);
+  return Math.round((new Date(y,m-1,d) - t) / 86400000);
+}
+function fmtRel(ds) {
+  const n = daysTo(ds);
+  if (n === null) return '';
+  if (n < 0) return `${Math.abs(n)}d overdue`;
+  if (n === 0) return 'Due today';
+  return `${n}d remaining`;
+}
+function dueDateHtml(ds) {
+  const n = daysTo(ds);
+  const cls = n !== null && n < 0 ? 'overdue' : n !== null && n <= 30 ? 'soon' : '';
+  return `<div class="due-main ${cls}">${fmtDate(ds)}</div><div class="due-sub">${fmtRel(ds)}</div>`;
+}
+function statusBadge(status) {
+  const c = SC[status] || SC['not-started'];
+  return `<span class="status-badge ${c.cls}"><span class="bdot" style="background:${c.hex}"></span>${c.label}</span>`;
+}
+function phaseCls(p) {
+  return p==='1'?'phase-1': p==='1.5'?'phase-1-5': p==='mig'?'phase-mig':'phase-tbd';
+}
+function escQ(s){ return s.replace(/'/g,"\\'").replace(/"/g,'&quot;'); }
+
+// ══════════════════════════════════════════════════════════
+// TABS
+// ══════════════════════════════════════════════════════════
+let tlRendered = false;
+function switchTab(tab) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab===tab));
+  document.getElementById('status-content').style.display = tab==='status'?'':'none';
+  document.getElementById('timeline-content').style.display = tab==='timeline'?'':'none';
+  if (tab==='timeline' && !tlRendered) { renderTimeline(); tlRendered=true; }
+}
+
+// ══════════════════════════════════════════════════════════
+// STATUS BOARD RENDER
+// ══════════════════════════════════════════════════════════
+function renderAll() {
+  renderSummary();
+  renderNav();
+  renderVendors();
+}
+
+function renderSummary() {
+  const counts = {};
+  Object.keys(SC).forEach(k => counts[k]=0);
+  let total = 0;
+  vendors.forEach(v => v.integrations.forEach(i => { total++; counts[getState(i.id,i).status]++; }));
+  document.getElementById('summary-strip').innerHTML = [
+    { num:total,                lbl:'Total',       dot:'#94a3b8', col:'var(--text)' },
+    { num:counts.complete,      lbl:'Complete',    dot:'#7c3aed', col:'#7c3aed' },
+    { num:counts['on-track'],   lbl:'On Track',    dot:'#16a34a', col:'#16a34a' },
+    { num:counts['in-progress'],lbl:'In Progress', dot:'#2563eb', col:'#2563eb' },
+    { num:counts['at-risk'],    lbl:'At Risk',     dot:'#d97706', col:'#d97706' },
+    { num:counts.delayed,       lbl:'Delayed',     dot:'#dc2626', col:'#dc2626' },
+    { num:counts['not-started'],lbl:'Not Started', dot:'#94a3b8', col:'#94a3b8' },
+  ].map(c=>`<div class="summary-card">
+    <div class="s-dot" style="background:${c.dot}"></div>
+    <div><div class="summary-num" style="color:${c.col}">${c.num}</div><div class="summary-lbl">${c.lbl}</div></div>
+  </div>`).join('');
+}
+
+function renderNav() {
+  document.getElementById('subnav').innerHTML = vendors.map(v => {
+    const color = VCOL[v.id] || '#334155';
+    return `<a class="nav-link" href="#vendor-${v.id}">
+      <span class="nav-dot" style="background:${color}"></span>${v.name}
+    </a>`;
+  }).join('');
+}
+
+function renderVendors() {
+  document.getElementById('status-main').innerHTML = vendors.map(v => {
+    const tally = {};
+    v.integrations.forEach(i => { const s=getState(i.id,i).status; tally[s]=(tally[s]||0)+1; });
+    const pills = Object.entries(tally).map(([s,n])=>`<span class="vpill" style="${SC[s].vpill}">${n} ${SC[s].label}</span>`).join('');
+    const color = VCOL[v.id]||'#334155';
+    const initials = v.name.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
+
+    const rows = v.integrations.map(i => {
+      const s = getState(i.id,i);
+      const updateHtml = s.notes
+        ? `<div class="update-text">${s.notes.replace(/\n/g,'<br>')}</div>${s.updatedAt?`<div class="update-ts">Updated ${fmtDate(String(s.updatedAt).split('T')[0])}</div>`:''}`
+        : `<span class="no-update">No update yet</span>`;
+
+      const nameLabel = i.isMilestone
+        ? `<div class="int-name is-milestone">◆ ${i.sysA} ${i.sysB}</div>`
+        : `<div class="int-name">${i.sysA} <span class="arrow">→</span> ${i.sysB}</div>`;
+
+      const phasePill = i.isMilestone
+        ? `<span class="milestone-badge">◆ Milestone</span>`
+        : `<span class="phase-badge ${phaseCls(i.phase)}">${i.phaseLabel}</span>`;
+
+      const depLabels = (i.deps||[]).map(depId => {
+        const dep = INT_MAP[depId]; if (!dep) return '';
+        return `<span style="font-size:.68rem;color:#d97706">↳ ${dep.sysA} → ${dep.sysB}</span>`;
+      }).join('<br>');
+
+      return `<tr>
+        <td>${nameLabel}<div class="int-owner">${i.owner}</div>${depLabels?`<div style="margin-top:4px">${depLabels}</div>`:''}</td>
+        <td>${phasePill}</td>
+        <td>${dueDateHtml(s.dueDate)}</td>
+        <td>${statusBadge(s.status)}</td>
+        <td><div class="scope-cell">${i.scope}</div></td>
+        <td>${updateHtml}</td>
+        <td><button class="edit-btn" onclick="openEdit('${i.id}','${escQ(i.sysA+(i.isMilestone?' '+i.sysB:' → '+i.sysB))}')">✏ Edit</button></td>
+      </tr>`;
+    }).join('');
+
+    return `<section class="vendor-section" id="vendor-${v.id}">
+      <div class="vendor-header">
+        <div class="vendor-avatar" style="background:${color}">${initials}</div>
+        <div>
+          <div class="vendor-name">${v.name}</div>
+          <div class="vendor-desc">${v.desc} · ${v.integrations.length} item${v.integrations.length!==1?'s':''}</div>
+        </div>
+        <div class="vendor-pills">${pills}</div>
+      </div>
+      <table class="int-table">
+        <thead><tr>
+          <th>Integration</th><th>Phase</th><th>Due Date</th>
+          <th>Status</th><th>Data Scope</th><th>Latest Update</th><th></th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </section>`;
+  }).join('');
+}
+
+// ══════════════════════════════════════════════════════════
+// TIMELINE RENDER
+// ══════════════════════════════════════════════════════════
+const TL_START  = new Date('2026-04-01');
+const TL_END    = new Date('2027-01-15');
+const TL_SPAN   = TL_END - TL_START;
+const CHART_W   = 1080;
+const ROW_H     = 46;
+const GROUP_H   = 34;
+const HEADER_H  = 42;
+const BAR_H     = 26;
+const NAME_W    = 250;
+
+function dateToX(ds) {
+  if (!ds) return null;
+  const d = new Date(ds + 'T00:00:00');
+  return Math.round(((d - TL_START) / TL_SPAN) * CHART_W);
+}
+
+function renderTimeline() {
+  const rows = [];
+  vendors.forEach(v => {
+    rows.push({ type:'group', id:`g-${v.id}`, vendor:v });
+    v.integrations.forEach(i => rows.push({ type:'int', id:i.id, int:i, vendor:v }));
+  });
+
+  const rowY = {};
+  let y = 0;
+  rows.forEach(r => { rowY[r.id]=y; y += r.type==='group'?GROUP_H:ROW_H; });
+  const TOTAL_H = y;
+
+  const months = [];
+  const cur = new Date('2026-04-01');
+  while (cur <= TL_END) {
+    const x = dateToX(cur.toISOString().split('T')[0]);
+    months.push({ x, label: cur.toLocaleDateString('en-US',{month:'short',year:'2-digit'}) });
+    cur.setMonth(cur.getMonth()+1);
+  }
+
+  let svg = `<svg id="tl-svg" width="${CHART_W}" height="${TOTAL_H + HEADER_H}" xmlns="http://www.w3.org/2000/svg" style="display:block;overflow:visible">`;
+  svg += `<rect x="0" y="0" width="${CHART_W}" height="${HEADER_H}" fill="#f8fafc"/>`;
+  svg += `<line x1="0" y1="${HEADER_H}" x2="${CHART_W}" y2="${HEADER_H}" stroke="#e2e8f0" stroke-width="1"/>`;
+
+  months.forEach(m => {
+    if (m.x < 0 || m.x > CHART_W) return;
+    svg += `<text x="${m.x+5}" y="26" font-size="11" fill="#64748b" font-weight="700" font-family="system-ui,sans-serif">${m.label}</text>`;
+    svg += `<line x1="${m.x}" y1="${HEADER_H}" x2="${m.x}" y2="${TOTAL_H+HEADER_H}" stroke="#e2e8f0" stroke-width="1"/>`;
+  });
+
+  const todayX = dateToX(new Date().toISOString().split('T')[0]);
+  if (todayX >= 0 && todayX <= CHART_W) {
+    svg += `<line x1="${todayX}" y1="6" x2="${todayX}" y2="${TOTAL_H+HEADER_H}" stroke="#ef4444" stroke-width="1.5" stroke-dasharray="4,3" opacity=".7"/>`;
+    svg += `<text x="${todayX+4}" y="16" font-size="9" fill="#ef4444" font-weight="800" font-family="system-ui,sans-serif">TODAY</text>`;
+  }
+
+  rows.forEach(r => {
+    const ry = rowY[r.id] + HEADER_H;
+    if (r.type==='group') {
+      svg += `<rect x="0" y="${ry}" width="${CHART_W}" height="${GROUP_H}" fill="#f1f5f9"/>`;
+      svg += `<line x1="0" y1="${ry}" x2="${CHART_W}" y2="${ry}" stroke="#e2e8f0" stroke-width="1"/>`;
+    }
+  });
+
+  rows.forEach(r => {
+    if (r.type!=='int') return;
+    const i = r.int;
+    const s = getState(i.id, i);
+    const ry = rowY[i.id] + HEADER_H;
+    const barCY = ry + ROW_H/2;
+    const barTopY = barCY - BAR_H/2;
+
+    let x1 = dateToX(i.startDate);
+    let x2 = dateToX(s.dueDate);
+    if (x1===null && x2===null) return;
+    if (x1===null) x1 = x2 - 20;
+    if (x2===null) x2 = x1 + 20;
+    x1 = Math.max(2, Math.min(x1, CHART_W-4));
+    x2 = Math.max(x1+8, Math.min(x2, CHART_W-2));
+    const bw = x2 - x1;
+
+    const col = SC[s.status]?.hex || '#94a3b8';
+    const opacity = s.status==='not-started' ? '0.45' : '0.85';
+
+    if (i.isMilestone) {
+      const mx = x2, my = barCY;
+      const mSize = 10;
+      svg += `<polygon id="bar-${i.id}" class="tl-bar" data-id="${i.id}"
+        points="${mx},${my-mSize} ${mx+mSize},${my} ${mx},${my+mSize} ${mx-mSize},${my}"
+        fill="${col}" opacity="0.9" style="cursor:pointer"/>`;
+      svg += `<rect x="${x1}" y="${barCY-3}" width="${bw}" height="6" rx="3"
+        fill="${col}" opacity="0.25" pointer-events="none"/>`;
+    } else {
+      svg += `<rect id="bar-${i.id}" class="tl-bar" data-id="${i.id}"
+        x="${x1}" y="${barTopY}" width="${bw}" height="${BAR_H}" rx="4"
+        fill="${col}" opacity="${opacity}" style="cursor:pointer;transition:opacity .1s"/>`;
+      svg += `<circle cx="${x2}" cy="${barCY}" r="3" fill="white" opacity="0.7" pointer-events="none"/>`;
+      if (bw > 55) {
+        const raw = `${i.sysA} → ${i.sysB}`;
+        const lbl = raw.length > 22 ? raw.slice(0,20)+'…' : raw;
+        svg += `<text x="${x1+7}" y="${barCY+4}" font-size="9.5" fill="white" font-weight="700"
+          font-family="system-ui,sans-serif" pointer-events="none"
+          style="text-shadow:0 1px 2px rgba(0,0,0,.35)">${lbl}</text>`;
+      }
+    }
+  });
+
+  svg += `<g id="tl-dep-layer"></g>`;
+  svg += `</svg>`;
+
+  let namesHtml = `<div class="tl-name-header">Vendor / Integration</div>`;
+  rows.forEach(r => {
+    if (r.type==='group') {
+      const color = VCOL[r.vendor.id]||'#334155';
+      const initials = r.vendor.name.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
+      namesHtml += `<div class="tl-group-name" style="height:${GROUP_H}px">
+        <div class="tl-group-avatar" style="background:${color}">${initials}</div>
+        <span class="tl-group-label">${r.vendor.name}</span>
+      </div>`;
+    } else {
+      const isMilestone = r.int.isMilestone;
+      namesHtml += `<div class="tl-int-name" id="name-${r.id}" style="height:${ROW_H}px"
+        onmouseenter="tlHover('${r.id}',event)" onmouseleave="tlUnhover()">
+        <span class="tl-int-label${isMilestone?' is-milestone':''}">${isMilestone?'◆ ':''}${r.int.sysA} → ${r.int.sysB}</span>
+      </div>`;
+    }
+  });
+
+  document.getElementById('tl-container').innerHTML = `
+    <div style="margin-bottom:1rem;display:flex;align-items:center;gap:1.25rem;font-size:.76rem;color:var(--muted);flex-wrap:wrap">
+      <span style="font-weight:700;color:var(--text)">Hover any bar or row to see dependencies</span>
+      <span style="display:flex;align-items:center;gap:.35rem"><span style="display:inline-block;width:32px;height:2px;border-top:2px dashed #f59e0b"></span> Upstream dependency (blocks this)</span>
+      <span style="display:flex;align-items:center;gap:.35rem"><span style="display:inline-block;width:32px;height:2px;border-top:2px dashed #60a5fa"></span> Downstream dependency (this blocks)</span>
+      <span style="display:flex;align-items:center;gap:.35rem"><span style="width:10px;height:10px;background:#ef4444;display:inline-block;opacity:.7"></span> Today</span>
+    </div>
+    <div class="tl-outer">
+      <div class="tl-inner">
+        <div class="tl-names">${namesHtml}</div>
+        <div style="flex:1;min-width:${CHART_W}px;position:relative">
+          ${svg}
+        </div>
+      </div>
+    </div>`;
+
+  document.querySelectorAll('.tl-bar').forEach(bar => {
+    bar.addEventListener('mouseenter', e => tlHover(bar.dataset.id, e));
+    bar.addEventListener('mouseleave', tlUnhover);
+  });
+
+  document.getElementById('tl-svg').addEventListener('mousemove', e => {
+    const tt = document.getElementById('tl-tooltip');
+    if (tt && tt.style.display!=='none') positionTooltip(e);
+  });
+
+  window._tl = { rowY, HEADER_H, ROW_H, GROUP_H, BAR_H, CHART_W };
+}
+
+// ══════════════════════════════════════════════════════════
+// TIMELINE HOVER
+// ══════════════════════════════════════════════════════════
+function getBarXY(intId) {
+  const i = INT_MAP[intId]; if (!i) return null;
+  const s = getState(intId, i);
+  const tl = window._tl;
+  let x1 = dateToX(i.startDate), x2 = dateToX(s.dueDate);
+  if (x1===null && x2===null) return null;
+  if (x1===null) x1 = x2 - 20;
+  if (x2===null) x2 = x1 + 20;
+  x1 = Math.max(2, Math.min(x1, CHART_W-4));
+  x2 = Math.max(x1+8, Math.min(x2, CHART_W-2));
+  const ry = (tl.rowY[intId]||0) + tl.HEADER_H;
+  const cy = ry + tl.ROW_H/2;
+  return { x1, x2, cy };
+}
+
+function tlHover(intId, event) {
+  const i = INT_MAP[intId]; if (!i) return;
+
+  const bar = document.getElementById(`bar-${intId}`);
+  if (bar) {
+    bar.setAttribute('opacity','1');
+    bar.setAttribute('stroke','white');
+    bar.setAttribute('stroke-width','2');
+  }
+  const nameEl = document.getElementById(`name-${intId}`);
+  if (nameEl) nameEl.classList.add('highlighted');
+
+  const upstream = (i.deps || []);
+  const downstream = Object.values(INT_MAP)
+    .filter(other => (other.deps||[]).includes(intId))
+    .map(other => other.id);
+
+  const depLayer = document.getElementById('tl-dep-layer');
+  let paths = '';
+
+  upstream.forEach(depId => {
+    const depBar = document.getElementById(`bar-${depId}`);
+    if (depBar) { depBar.setAttribute('opacity','1'); depBar.setAttribute('stroke','#f59e0b'); depBar.setAttribute('stroke-width','2.5'); }
+    const nameN = document.getElementById(`name-${depId}`);
+    if (nameN) nameN.classList.add('highlighted');
+
+    const from = getBarXY(depId);
+    const to   = getBarXY(intId);
+    if (!from || !to) return;
+    const sx = from.x2, sy = from.cy, ex = to.x1, ey = to.cy;
+    const cx = (sx+ex)/2;
+    paths += `<path d="M ${sx},${sy} C ${cx},${sy} ${cx},${ey} ${ex},${ey}"
+      fill="none" stroke="#f59e0b" stroke-width="2" stroke-dasharray="6,3" opacity=".9"/>
+      <circle cx="${ex}" cy="${ey}" r="4" fill="#f59e0b" opacity=".9"/>
+      <circle cx="${sx}" cy="${sy}" r="3" fill="#f59e0b" opacity=".6"/>`;
+  });
+
+  downstream.forEach(downId => {
+    const downBar = document.getElementById(`bar-${downId}`);
+    if (downBar) { downBar.setAttribute('opacity','1'); downBar.setAttribute('stroke','#60a5fa'); downBar.setAttribute('stroke-width','2.5'); }
+    const nameN = document.getElementById(`name-${downId}`);
+    if (nameN) nameN.classList.add('highlighted');
+
+    const from = getBarXY(intId);
+    const to   = getBarXY(downId);
+    if (!from || !to) return;
+    const sx = from.x2, sy = from.cy, ex = to.x1, ey = to.cy;
+    const cx = (sx+ex)/2;
+    paths += `<path d="M ${sx},${sy} C ${cx},${sy} ${cx},${ey} ${ex},${ey}"
+      fill="none" stroke="#60a5fa" stroke-width="2" stroke-dasharray="6,3" opacity=".9"/>
+      <circle cx="${ex}" cy="${ey}" r="4" fill="#60a5fa" opacity=".9"/>
+      <circle cx="${sx}" cy="${sy}" r="3" fill="#60a5fa" opacity=".6"/>`;
+  });
+
+  if (depLayer) depLayer.innerHTML = paths;
+
+  showTooltip(intId, i, upstream, downstream, event);
+}
+
+function tlUnhover() {
+  document.querySelectorAll('.tl-bar').forEach(b => {
+    b.setAttribute('opacity', b.dataset.id && INT_MAP[b.dataset.id]?.isMilestone ? '0.9' : '0.85');
+    b.removeAttribute('stroke'); b.removeAttribute('stroke-width');
+  });
+  document.querySelectorAll('.tl-bar').forEach(b => {
+    const i = INT_MAP[b.dataset.id];
+    if (i && getState(b.dataset.id,i).status==='not-started') b.setAttribute('opacity','0.45');
+  });
+  document.querySelectorAll('.tl-int-name').forEach(n => n.classList.remove('highlighted'));
+  const depLayer = document.getElementById('tl-dep-layer');
+  if (depLayer) depLayer.innerHTML = '';
+  const tt = document.getElementById('tl-tooltip');
+  if (tt) tt.style.display = 'none';
+}
+
+function positionTooltip(event) {
+  const tt = document.getElementById('tl-tooltip');
+  if (!tt) return;
+  const x = Math.min(event.clientX+16, window.innerWidth-310);
+  const y = Math.min(event.clientY+14, window.innerHeight-220);
+  tt.style.left = x+'px';
+  tt.style.top  = y+'px';
+}
+
+function showTooltip(intId, i, upstream, downstream, event) {
+  const tt = document.getElementById('tl-tooltip');
+  if (!tt) return;
+  const s = getState(intId, i);
+  const cfg = SC[s.status] || SC['not-started'];
+
+  const upHtml = upstream.map(id => {
+    const dep = INT_MAP[id]; if (!dep) return '';
+    return `<div style="display:flex;align-items:center;gap:5px;padding:2px 0">
+      <span style="width:8px;height:8px;border-radius:50%;background:#f59e0b;flex-shrink:0"></span>
+      <span>${dep.sysA} → ${dep.sysB}</span>
+    </div>`;
+  }).join('');
+
+  const downHtml = downstream.map(id => {
+    const dep = INT_MAP[id]; if (!dep) return '';
+    return `<div style="display:flex;align-items:center;gap:5px;padding:2px 0">
+      <span style="width:8px;height:8px;border-radius:50%;background:#60a5fa;flex-shrink:0"></span>
+      <span>${dep.sysA} → ${dep.sysB}</span>
+    </div>`;
+  }).join('');
+
+  const depSection = (upHtml || downHtml) ? `
+    <div style="border-top:1px solid #f1f5f9;padding-top:9px;margin-top:4px;font-size:11px;color:#334155">
+      ${upHtml ? `<div style="font-weight:700;color:#d97706;margin-bottom:4px;font-size:10px;text-transform:uppercase;letter-spacing:.04em">Depends on</div>${upHtml}` : ''}
+      ${downHtml ? `<div style="font-weight:700;color:#2563eb;margin-bottom:4px;margin-top:${upHtml?'8px':'0'};font-size:10px;text-transform:uppercase;letter-spacing:.04em">Blocks</div>${downHtml}` : ''}
+    </div>` : `<div style="border-top:1px solid #f1f5f9;padding-top:8px;margin-top:4px;font-size:11px;color:#94a3b8">No dependencies</div>`;
+
+  tt.innerHTML = `
+    <div style="display:flex;align-items:center;gap:7px;margin-bottom:8px">
+      <span style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:20px;font-size:11px;font-weight:700;background:${cfg.hex}18;color:${cfg.hex}">
+        <span style="width:6px;height:6px;border-radius:50%;background:${cfg.hex};display:inline-block"></span>${cfg.label}
+      </span>
+      <span style="font-size:10px;color:#94a3b8;font-weight:600">${i.phaseLabel}</span>
+      ${i.isMilestone?'<span style="font-size:10px;color:#7c3aed;font-weight:700">◆ Milestone</span>':''}
+    </div>
+    <div style="font-size:13px;font-weight:800;color:#1e293b;margin-bottom:3px;line-height:1.3">${i.sysA} → ${i.sysB}</div>
+    <div style="font-size:11px;color:#64748b;margin-bottom:8px">${i.vendor.name}</div>
+    ${s.dueDate?`<div style="font-size:11px;margin-bottom:8px">
+      <span style="color:#64748b">Due:</span> <strong>${fmtDate(s.dueDate)}</strong>
+      <span style="color:${daysTo(s.dueDate)<0?'#dc2626':daysTo(s.dueDate)<=30?'#d97706':'#64748b'}">&nbsp;${fmtRel(s.dueDate)}</span>
+    </div>`:''}
+    <div style="font-size:11px;color:#475569;line-height:1.5;border-top:1px solid #f1f5f9;padding-top:8px;margin-bottom:4px">${i.scope}</div>
+    ${depSection}
+    ${s.notes?`<div style="border-top:1px solid #f1f5f9;padding-top:8px;margin-top:6px;font-size:11px;color:#334155;line-height:1.5"><span style="font-weight:700;color:#64748b">Update: </span>${s.notes}</div>`:''}`;
+
+  tt.style.display = 'block';
+  positionTooltip(event);
+}
+
+// ══════════════════════════════════════════════════════════
+// ADMIN
+// ══════════════════════════════════════════════════════════
+function openLogin() {
+  if (isAdmin) { exitAdmin(); return; }
+  document.getElementById('pw-input').value='';
+  document.getElementById('pw-err').style.display='none';
+  document.getElementById('login-overlay').classList.add('show');
+  setTimeout(()=>document.getElementById('pw-input').focus(),80);
+}
+function submitLogin() {
+  if (document.getElementById('pw-input').value===ADMIN_PW) {
+    isAdmin=true;
+    closeOverlay('login-overlay');
+    document.body.classList.add('admin-mode','admin-mode-tabs');
+    document.getElementById('admin-banner').classList.add('show');
+    const btn=document.getElementById('admin-btn');
+    btn.classList.add('active'); btn.textContent='⚙ Admin (On)';
+  } else {
+    document.getElementById('pw-err').style.display='block';
+  }
+}
+function exitAdmin() {
+  isAdmin=false;
+  document.body.classList.remove('admin-mode','admin-mode-tabs');
+  document.getElementById('admin-banner').classList.remove('show');
+  const btn=document.getElementById('admin-btn');
+  btn.classList.remove('active'); btn.textContent='⚙ Admin';
+}
+function openEdit(id,label) {
+  const i=INT_MAP[id]; if(!i) return;
+  const s=getState(id,i);
+  document.getElementById('edit-id').value=id;
+  document.getElementById('edit-title').textContent=label;
+  document.getElementById('edit-status').value=s.status;
+  document.getElementById('edit-date').value=s.dueDate||'';
+  document.getElementById('edit-notes').value=s.notes||'';
+  document.getElementById('edit-overlay').classList.add('show');
+}
+function saveEdit() {
+  const id=document.getElementById('edit-id').value;
+  state[id]={
+    status:   document.getElementById('edit-status').value,
+    dueDate:  document.getElementById('edit-date').value||null,
+    notes:    document.getElementById('edit-notes').value.trim(),
+    updatedAt:new Date().toISOString(),
+  };
+  saveState(); closeOverlay('edit-overlay');
+  renderAll();
+  tlRendered=false;
+  if (document.getElementById('timeline-content').style.display!=='none') { renderTimeline(); tlRendered=true; }
+}
+function closeOverlay(id) { document.getElementById(id).classList.remove('show'); }
+document.querySelectorAll('.overlay').forEach(el=>{
+  el.addEventListener('click',e=>{ if(e.target===el) closeOverlay(el.id); });
+});
+
+// ══════════════════════════════════════════════════════════
+// INIT
+// ══════════════════════════════════════════════════════════
+document.getElementById('hdr-date').textContent = new Date().toLocaleDateString('en-US',{
+  weekday:'long', month:'long', day:'numeric', year:'numeric'
+});
+
+(async () => {
+  try {
+    loadState();
+    await loadData();
+    INT_MAP = buildIntMap();
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('app').style.display = '';
+    renderAll();
+  } catch (err) {
+    console.error(err);
+    document.getElementById('loading').innerHTML =
+      `<div class="error-screen"><strong>Failed to load dashboard data.</strong><br>${err.message}<br><br>Verify the Google Sheet is published to web and the CSV URL is reachable.</div>`;
+  }
+})();
+</script>
+</body>
+</html>
